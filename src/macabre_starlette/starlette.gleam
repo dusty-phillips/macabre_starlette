@@ -15,6 +15,7 @@
 //// helper for exercising an app in a test suite.
 
 import gleam/dynamic.{type Dynamic}
+import gleam/option.{type Option}
 import macabre_asyncio/promise.{type Promise}
 
 pub opaque type App
@@ -49,6 +50,18 @@ pub fn add_route(
   path: String,
   methods: List(String),
   block: Handler,
+) -> App
+
+/// Register a handler for an HTTP status code. Handlers are invoked when
+/// Starlette raises an `HTTPException` with that status code, which happens
+/// for 404 when no route matches and 405 when a route rejects the request's
+/// method. The handler receives the request and the exception value.
+///
+@external(python, "macabre_starlette.starlette_bindings", "add_exception_handler")
+pub fn add_exception_handler(
+  app: App,
+  status_code: Int,
+  handler: fn(Request, Dynamic) -> Promise(Response),
 ) -> App
 
 /// Serve the files in `directory` under the URL path `path`.
@@ -88,6 +101,34 @@ pub fn request_headers(request: Request) -> List(#(String, String))
 @external(python, "macabre_starlette.starlette_bindings", "request_path_params")
 pub fn request_path_params(request: Request) -> List(#(String, String))
 
+/// The connection the request was made from, as `#(host, port)`.
+///
+@external(python, "macabre_starlette.starlette_bindings", "request_client")
+pub fn request_client(request: Request) -> Option(#(String, Int))
+
+/// The full URL of the request, including scheme and host.
+///
+@external(python, "macabre_starlette.starlette_bindings", "request_url")
+pub fn request_url(request: Request) -> String
+
+/// The cookies sent with the request.
+///
+@external(python, "macabre_starlette.starlette_bindings", "request_cookies")
+pub fn request_cookies(request: Request) -> List(#(String, String))
+
+/// Values stored in the request's state object by middleware or earlier
+/// handlers. Values are arbitrary Python objects carried as `Dynamic`.
+///
+@external(python, "macabre_starlette.starlette_bindings", "request_state")
+pub fn request_state(request: Request) -> List(#(String, Dynamic))
+
+/// The body of the request parsed as `application/x-www-form-urlencoded` or
+/// `multipart/form-data`. The promise resolves to an object mapping field
+/// names to their first value. File uploads are not included.
+///
+@external(python, "macabre_starlette.starlette_bindings", "request_form")
+pub fn request_form(request: Request) -> Promise(Dynamic)
+
 /// The raw body of the request, read asynchronously.
 ///
 @external(python, "macabre_starlette.starlette_bindings", "request_body_bytes")
@@ -124,3 +165,20 @@ pub fn response_json(value: Dynamic, status: Int) -> Response
 ///
 @external(python, "macabre_starlette.starlette_bindings", "response_redirect")
 pub fn response_redirect(location: String, status: Int) -> Response
+
+/// Return the response with the given headers set. Headers already present on
+/// the response with the same name are replaced.
+///
+@external(python, "macabre_starlette.starlette_bindings", "response_with_headers")
+pub fn response_with_headers(
+  response: Response,
+  headers: List(#(String, String)),
+) -> Response
+
+/// Return the response with cookies set on it.
+///
+@external(python, "macabre_starlette.starlette_bindings", "response_with_cookies")
+pub fn response_with_cookies(
+  response: Response,
+  cookies: List(#(String, String)),
+) -> Response

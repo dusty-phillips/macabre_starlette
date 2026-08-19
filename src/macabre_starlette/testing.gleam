@@ -11,10 +11,24 @@ import macabre_starlette/starlette.{type App}
 /// `None` as the body to send a body-less request, or `Some(string)` to send a
 /// request with that body. Redirects are followed automatically by default.
 ///
-@external(python, "macabre_starlette.starlette_bindings", "simulate")
 pub fn simulate(
   app: App,
   method: String,
   path: String,
   body: Option(String),
+) -> #(Int, String, List(#(String, String))) {
+  simulate_with_options(app, method, path, body, [], True)
+}
+
+/// Like `simulate`, but with control over the request `headers` sent and
+/// whether redirects are followed.
+///
+@external(python, "macabre_starlette.starlette_bindings", "simulate")
+pub fn simulate_with_options(
+  app: App,
+  method: String,
+  path: String,
+  body: Option(String),
+  headers: List(#(String, String)),
+  follow_redirects: Bool,
 ) -> #(Int, String, List(#(String, String)))

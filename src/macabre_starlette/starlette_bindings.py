@@ -64,6 +64,14 @@ def add_route(app, path, methods, block):
     return app
 
 
+def add_exception_handler(app, status_code, handler):
+    async def handle(request, exc):
+        return await promise_bindings._to_promise(handler(request, exc))
+
+    app.add_exception_handler(status_code, handle)
+    return app
+
+
 def add_static_files(app, path, directory):
     from starlette.staticfiles import StaticFiles
 
@@ -90,11 +98,62 @@ def request_query_params(request):
 
 
 def request_headers(request):
-    return to_gleam_list(request.headers.multi_items())
+    return to_gleam_list(request.headers.items())
 
 
 def request_path_params(request):
     return to_gleam_list(request.path_params.items())
+
+
+def request_client(request):
+    client = request.client
+    if client is None:
+        return None
+    from gleam.option import Some
+
+    return Some((client.host, client.port))
+
+
+def request_url(request):
+    return str(request.url)
+
+
+def request_cookies(request):
+    return to_gleam_list(list(request.cookies.items()))
+
+
+def request_state(request):
+    return to_gleam_list(list(request.state._state.items()))
+
+
+def request_form(request):
+    return _async_call(
+        request,
+        lambda req: req.form(),
+        lambda data: _form_fields(data),
+    )
+
+
+def _form_fields(data):
+    fields = {}
+    for name, value in data.multi_items():
+        if name not in fields and isinstance(value, str):
+            fields[name] = value
+    return fields
+
+
+def _async_call(request, operation, to_gleam):
+    loop = promise_bindings._loop()
+    out = loop.create_future()
+
+    async def run():
+        try:
+            promise_bindings._settle_value(out, to_gleam(await operation(request)))
+        except BaseException as exc:
+            promise_bindings._settle_error(out, exc)
+
+    loop.create_task(run())
+    return out
 
 
 def _read(request, convert):
@@ -146,12 +205,26 @@ def response_redirect(location, status):
     return starlette.responses.RedirectResponse(location, status_code=status)
 
 
-def simulate(app, method, path, body):
+def response_with_headers(response, headers):
+    for key, value in _to_py_list(headers):
+        response.headers[str(key)] = str(value)
+    return response
+
+
+def response_with_cookies(response, cookies):
+    for key, value in _to_py_list(cookies):
+        response.set_cookie(key=str(key), value=str(value))
+    return response
+
+
+def simulate(app, method, path, body, headers, follow_redirects):
     from starlette.testclient import TestClient
 
     kwargs = {}
     if body is not None:
         kwargs["content"] = body._0
+    if headers:
+        kwargs["headers"] = _to_py_list(headers)
     with TestClient(app) as client:
-        response = client.request(method, path, **kwargs)
+        response = client.request(method, path, follow_redirects=follow_redirects, **kwargs)
     return (response.status_code, response.text, to_gleam_list(response.headers.multi_items()))

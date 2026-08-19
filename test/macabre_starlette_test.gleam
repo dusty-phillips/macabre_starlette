@@ -1,3 +1,4 @@
+import gleam/dict
 import gleam/dynamic
 import gleam/dynamic/decode
 import gleam/int
@@ -168,4 +169,171 @@ pub fn panic_becomes_500_test() {
     |> starlette.add_route("/boom", ["GET"], starlette.handler(boom))
   let assert #(500, "Internal Server Error", _) =
     testing.simulate(app, "GET", "/boom", None)
+}
+
+pub fn request_url_test() {
+  let app =
+    starlette.new()
+    |> starlette.add_route("/where", ["GET"], starlette.handler(fn(request) {
+      starlette.response_text(starlette.request_url(request), 200)
+    }))
+  let assert #(200, "http://testserver/where", _) =
+    testing.simulate(app, "GET", "/where", None)
+}
+
+pub fn request_client_test() {
+  let app =
+    starlette.new()
+    |> starlette.add_route("/client", ["GET"], starlette.handler(fn(request) {
+      case starlette.request_client(request) {
+        Some(#(host, port)) ->
+          starlette.response_text(host <> ":" <> int.to_string(port), 200)
+        None -> starlette.response_text("no client", 200)
+      }
+    }))
+  let assert #(200, "testclient:50000", _) =
+    testing.simulate(app, "GET", "/client", None)
+}
+
+pub fn request_state_test() {
+  let app =
+    starlette.new()
+    |> starlette.add_route("/state", ["GET"], starlette.handler(fn(request) {
+      let size = list.length(starlette.request_state(request))
+      starlette.response_text(int.to_string(size), 200)
+    }))
+  let assert #(200, "0", _) = testing.simulate(app, "GET", "/state", None)
+}
+
+pub fn request_cookies_test() {
+  let check =
+    starlette.handler(fn(request) {
+      case
+        list.find(starlette.request_cookies(request), fn(pair) { pair.0 == "theme" })
+      {
+        Ok(#(_, value)) -> starlette.response_text(value, 200)
+        Error(_) -> starlette.response_text("no cookie", 200)
+      }
+    })
+  let app = starlette.new() |> starlette.add_route("/c", ["GET"], check)
+  let assert #(200, "dark", _) =
+    testing.simulate_with_options(
+      app,
+      "GET",
+      "/c",
+      None,
+      [#("cookie", "session=abc123; theme=dark")],
+      True,
+    )
+}
+
+pub fn request_headers_test() {
+  let check =
+    starlette.handler(fn(request) {
+      let lines =
+        starlette.request_headers(request)
+        |> list.map(fn(pair) { pair.0 <> "=" <> pair.1 })
+        |> string.join(",")
+      starlette.response_text(lines, 200)
+    })
+  let app = starlette.new() |> starlette.add_route("/h", ["GET"], check)
+  let assert #(200, body, _) =
+    testing.simulate_with_options(
+      app,
+      "GET",
+      "/h",
+      None,
+      [#("x-probe", "routed")],
+      True,
+    )
+  let assert True = string.contains(body, "x-probe=routed")
+}
+
+pub fn request_form_test() {
+  let check =
+    fn(request) {
+      use form <- promise.await(starlette.request_form(request))
+      let text =
+        case decode.run(form, decode.dict(decode.string, decode.string)) {
+          Ok(fields) ->
+            case dict.get(fields, "a") {
+              Ok(value) -> value
+              Error(_) -> "missing"
+            }
+          _ -> "decode-failed"
+        }
+      promise.resolve(starlette.response_text(text, 200))
+    }
+  let app = starlette.new() |> starlette.add_route("/form", ["POST"], check)
+  let assert #(200, "1", _) =
+    testing.simulate_with_options(
+      app,
+      "POST",
+      "/form",
+      Some("a=1&b=2"),
+      [#("content-type", "application/x-www-form-urlencoded")],
+      True,
+    )
+}
+
+pub fn response_with_headers_test() {
+  let check =
+    fn(_: starlette.Request) {
+      starlette.response_text("ok", 200)
+      |> starlette.response_with_headers([#("x-powered-by", "gleam")])
+    }
+  let app =
+    starlette.new()
+    |> starlette.add_route("/", ["GET"], starlette.handler(check))
+  let assert #(200, _, headers) = testing.simulate(app, "GET", "/", None)
+  let assert Ok(#("x-powered-by", "gleam")) =
+    list.find(headers, fn(pair) { pair.0 == "x-powered-by" })
+}
+
+pub fn response_with_cookies_test() {
+  let check =
+    fn(_: starlette.Request) {
+      starlette.response_text("ok", 200)
+      |> starlette.response_with_cookies([#("flavor", "choco")])
+    }
+  let app =
+    starlette.new()
+    |> starlette.add_route("/", ["GET"], starlette.handler(check))
+  let assert #(200, _, headers) = testing.simulate(app, "GET", "/", None)
+  let assert Ok(#("set-cookie", cookie)) =
+    list.find(headers, fn(pair) { pair.0 == "set-cookie" })
+  let assert True = string.starts_with(cookie, "flavor=choco")
+}
+
+pub fn exception_handler_404_test() {
+  let app =
+    starlette.new()
+    |> starlette.add_exception_handler(404, fn(_, _) {
+      promise.resolve(
+        starlette.response_json(
+          dynamic.properties([#(dynamic.string("detail"), dynamic.string("nope"))]),
+          404,
+        ),
+      )
+    })
+    |> starlette.add_route("/ok", ["GET"], starlette.handler(fn(_) {
+      starlette.response_text("fine", 200)
+    }))
+  let assert #(404, body, _) = testing.simulate(app, "GET", "/missing", None)
+  let assert True = string.contains(body, "nope")
+}
+
+pub fn disable_follow_redirects_test() {
+  let app =
+    starlette.new()
+    |> starlette.add_route("/old", ["GET"], starlette.handler(fn(_) {
+      starlette.response_redirect("/new", 302)
+    }))
+    |> starlette.add_route("/new", ["GET"], starlette.handler(fn(_) {
+      starlette.response_text("landed", 200)
+    }))
+  let assert #(302, _, _) =
+    testing.simulate_with_options(app, "GET", "/old", None, [], False)
+  let assert #(200, "landed", _) =
+    testing.simulate_with_options(app, "GET", "/old", None, [], True)
 }

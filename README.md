@@ -48,26 +48,33 @@ promise.resolve(starlette.response_text("you said: " <> text, 200))
 
 The host needs `starlette` installed (and `uvicorn` for `run`). Real servers
 start with `run`; for tests, `macabre_starlette/testing`'s `simulate` drives an
-app through Starlette's TestClient (needs `httpx`).
+app through Starlette's TestClient (needs `httpx`). Reading request forms needs
+the `python-multipart` package installed.
 
 ## API
 
 - `new`, `add_route`, `add_static_files`, `run` — app construction and hosting
+- `add_exception_handler` — custom responses for HTTP status codes (404, 405,
+  ...)
 - `handler` — lift a synchronous handler into the async handler shape
-- `request_method`, `request_path`, `request_query_params`, `request_headers`,
-  `request_path_params` — request metadata
-- `request_body_bytes`, `request_body_text`, `request_body_json` — read the
-  body asynchronously, as `Promise`
-- `response_text`, `response_html`, `response_json`, `response_redirect` —
-  build responses
-- `macabre_starlette/testing`'s `simulate` — TestClient-based test helper
+- `request_method`, `request_path`, `request_url`, `request_client`,
+  `request_query_params`, `request_headers`, `request_path_params`,
+  `request_cookies`, `request_state` — request metadata
+- `request_body_bytes`, `request_body_text`, `request_body_json`,
+  `request_form` — read the body/form asynchronously, as `Promise`
+- `response_text`, `response_html`, `response_json`, `response_redirect`,
+  `response_with_headers`, `response_with_cookies` — build responses
+- `macabre_starlette/testing`'s `simulate` — TestClient-based test helper,
+  plus `simulate_with_options` for sending request headers and controlling
+  redirect-following
 
 ## Error model
 
 A handler that raises or panics (or returns a promise that rejects) becomes a
 500 response. Route methods are enforced by Starlette (a `["GET"]` route
 rejects other methods with 405). JSON decoding failures reject the body
-promise.
+promise. Registering a handler with `add_exception_handler` replaces the
+response used for a status code, e.g. a JSON 404.
 
 ## Testing
 
