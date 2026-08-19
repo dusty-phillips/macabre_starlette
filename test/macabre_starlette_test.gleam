@@ -485,3 +485,82 @@ pub fn background_task_test() {
   let assert #(200, "ok", _) = testing.simulate(app, "GET", "/bg", None)
   let assert 1 = testing.background_runs()
 }
+
+fn echo_loop(websocket: starlette.WebSocket) -> promise.Promise(Nil) {
+  use message <- promise.await(starlette.websocket_receive(websocket))
+  case message {
+    #("text", raw) ->
+      case decode.run(raw, decode.string) {
+        Ok("bye") -> {
+          use _ <- promise.await(starlette.websocket_send_text(websocket, "bye"))
+          use _ <- promise.await(starlette.websocket_close(websocket, 1000))
+          promise.resolve(Nil)
+        }
+        Ok(text) -> {
+          use _ <- promise.await(starlette.websocket_send_text(websocket, text))
+          echo_loop(websocket)
+        }
+        Error(_) -> {
+          use _ <- promise.await(starlette.websocket_close(websocket, 1003))
+          promise.resolve(Nil)
+        }
+      }
+    #("bytes", _) -> {
+      use _ <- promise.await(starlette.websocket_close(websocket, 1000))
+      promise.resolve(Nil)
+    }
+    #("closed", _) -> promise.resolve(Nil)
+    _ -> promise.resolve(Nil)
+  }
+}
+
+fn echo_app() -> starlette.App {
+  starlette.new()
+  |> starlette.add_websocket_route("/ws", fn(websocket) {
+    use _ <- promise.await(starlette.websocket_accept(websocket))
+    echo_loop(websocket)
+  })
+}
+
+pub fn websocket_echo_test() {
+  testing.simulate_websocket(echo_app(), "/ws", fn(session) {
+    testing.ws_session_send_text(session, "hello")
+    let assert "hello" = testing.ws_session_receive_text(session)
+    testing.ws_session_send_text(session, "again")
+    let assert "again" = testing.ws_session_receive_text(session)
+    testing.ws_session_close(session)
+  })
+}
+
+pub fn websocket_json_test() {
+  let app =
+    starlette.new()
+    |> starlette.add_websocket_route("/ws", fn(websocket) {
+      use _ <- promise.await(starlette.websocket_accept(websocket))
+      use raw <- promise.await(starlette.websocket_receive(websocket))
+      case raw {
+        #("text", value) ->
+          case decode.run(value, decode.string) {
+            Ok(text) ->
+              starlette.websocket_send_json(websocket, dynamic.string(text))
+            Error(_) -> starlette.websocket_close(websocket, 1003)
+          }
+        _ -> starlette.websocket_close(websocket, 1000)
+      }
+    })
+  testing.simulate_websocket(app, "/ws", fn(session) {
+    testing.ws_session_send_text(session, "hi")
+    let json = testing.ws_session_receive_json(session)
+    let assert Ok("hi") = decode.run(json, decode.string)
+    Nil
+  })
+}
+
+pub fn websocket_close_code_test() {
+  testing.simulate_websocket(echo_app(), "/ws", fn(session) {
+    testing.ws_session_send_text(session, "bye")
+    let assert "bye" = testing.ws_session_receive_text(session)
+    let assert "closed:1000" = testing.ws_session_receive_text_or_code(session)
+    Nil
+  })
+}

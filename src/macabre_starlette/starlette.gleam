@@ -24,8 +24,16 @@ pub opaque type Request
 
 pub opaque type Response
 
+pub opaque type WebSocket
+
 pub type Handler =
   fn(Request) -> Promise(Response)
+
+/// A handler for a WebSocket route: a conversation driven by the
+/// `websocket_*` functions.
+///
+pub type WebSocketHandler =
+  fn(WebSocket) -> Promise(Nil)
 
 /// A middleware is a function that wraps a handler. It may inspect the
 /// request, short-circuit by returning its own response without calling the
@@ -77,6 +85,14 @@ pub fn add_exception_handler(
   status_code: Int,
   handler: fn(Request, Dynamic) -> Promise(Response),
 ) -> App
+
+/// Add a WebSocket route to the app. The handler is invoked when the client
+/// connects; it typically calls `websocket_accept` first, then exchanges
+/// messages with `websocket_receive` and `websocket_send_*`, and finishes
+/// with `websocket_close` or when the connection drops.
+///
+@external(python, "macabre_starlette.starlette_bindings", "add_websocket_route")
+pub fn add_websocket_route(app: App, path: String, block: WebSocketHandler) -> App
 
 /// Serve the files in `directory` under the URL path `path`.
 ///
@@ -218,3 +234,32 @@ pub fn file_response(path: String, status: Int) -> Response
 ///
 @external(python, "macabre_starlette.starlette_bindings", "response_with_background")
 pub fn response_with_background(response: Response, task: fn() -> Nil) -> Response
+
+/// Accept the WebSocket connection, completing the client's handshake.
+///
+@external(python, "macabre_starlette.starlette_bindings", "websocket_accept")
+pub fn websocket_accept(websocket: WebSocket) -> Promise(Nil)
+
+/// Wait for the next message from the client. Resolves to `#(tag, value)`
+/// where `tag` is `"text"`, `"bytes"`, or `"closed"`. For `"text"` and
+/// `"bytes"` the value is the payload; for `"closed"` it is the close code.
+///
+@external(python, "macabre_starlette.starlette_bindings", "websocket_receive")
+pub fn websocket_receive(websocket: WebSocket) -> Promise(#(String, Dynamic))
+
+/// Send a text message to the client.
+///
+@external(python, "macabre_starlette.starlette_bindings", "websocket_send_text")
+pub fn websocket_send_text(websocket: WebSocket, text: String) -> Promise(Nil)
+
+/// Send a JSON message to the client. The value can be built with the
+/// `gleam/dynamic` constructors such as `dynamic.int`, `dynamic.list`, and
+/// `dynamic.properties`.
+///
+@external(python, "macabre_starlette.starlette_bindings", "websocket_send_json")
+pub fn websocket_send_json(websocket: WebSocket, value: Dynamic) -> Promise(Nil)
+
+/// Close the connection with a WebSocket close code.
+///
+@external(python, "macabre_starlette.starlette_bindings", "websocket_close")
+pub fn websocket_close(websocket: WebSocket, code: Int) -> Promise(Nil)

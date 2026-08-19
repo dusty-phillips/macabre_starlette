@@ -68,9 +68,12 @@ the `python-multipart` package installed.
 - `streaming_response` — stream content with a pull function
   (`fn() -> Promise(Option(BitArray))`), `file_response` — serve a file,
   `response_with_background` — run a task after the response is sent
+- `add_websocket_route` — WebSocket routes with `websocket_accept`,
+  `websocket_receive` (`#(tag, value)` for `"text"`/`"bytes"`/`"closed"`),
+  `websocket_send_text`, `websocket_send_json`, `websocket_close`
 - `macabre_starlette/testing`'s `simulate` — TestClient-based test helper,
   plus `simulate_with_options` for sending request headers and controlling
-  redirect-following
+  redirect-following, and `simulate_websocket` for WebSocket routes
 
 ## Error model
 

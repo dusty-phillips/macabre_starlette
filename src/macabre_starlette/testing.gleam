@@ -4,6 +4,7 @@
 //// app through Starlette's TestClient so tests can make requests and check
 //// responses without opening a port. Requires the `httpx` Python package.
 
+import gleam/dynamic.{type Dynamic}
 import gleam/option.{type Option}
 import macabre_asyncio/promise.{type Promise}
 import macabre_starlette/starlette.{type App}
@@ -65,3 +66,42 @@ pub fn reset_background_runs() -> Nil
 ///
 @external(python, "macabre_starlette.starlette_bindings", "run_background")
 pub fn run_background() -> Nil
+
+pub opaque type WsSession
+
+/// Open a WebSocket connection to the app at `path` and run `script` against
+/// it. The connection is closed when the script returns.
+///
+@external(python, "macabre_starlette.starlette_bindings", "simulate_websocket")
+pub fn simulate_websocket(app: App, path: String, script: fn(WsSession) -> Nil) -> Nil
+
+/// Send a text message over the test WebSocket session.
+///
+@external(python, "macabre_starlette.starlette_bindings", "ws_session_send_text")
+pub fn ws_session_send_text(session: WsSession, text: String) -> Nil
+
+/// Receive the next text message from the test WebSocket session, blocking
+/// until one arrives.
+///
+@external(python, "macabre_starlette.starlette_bindings", "ws_session_receive_text")
+pub fn ws_session_receive_text(session: WsSession) -> String
+
+/// Receive the next message as JSON, blocking until one arrives.
+///
+@external(python, "macabre_starlette.starlette_bindings", "ws_session_receive_json")
+pub fn ws_session_receive_json(session: WsSession) -> Dynamic
+
+/// Receive the next text message, or `"closed:<code>"` if the server closes
+/// the connection first. For asserting close-code propagation.
+///
+@external(
+  python,
+  "macabre_starlette.starlette_bindings",
+  "ws_session_receive_text_or_code",
+)
+pub fn ws_session_receive_text_or_code(session: WsSession) -> String
+
+/// Close the test WebSocket session.
+///
+@external(python, "macabre_starlette.starlette_bindings", "ws_session_close")
+pub fn ws_session_close(session: WsSession) -> Nil

@@ -178,6 +178,53 @@ def _async_call(request, operation, to_gleam):
     return out
 
 
+def add_websocket_route(app, path, handler):
+    async def endpoint(websocket):
+        try:
+            await promise_bindings._to_promise(handler(websocket))
+        except BaseException:
+            pass
+
+    app.routes.append(starlette.routing.WebSocketRoute(path, endpoint))
+    return app
+
+
+async def _receive_message(websocket):
+    from starlette.websockets import WebSocketDisconnect
+
+    try:
+        message = await websocket.receive()
+    except WebSocketDisconnect as exc:
+        return ("closed", exc.code)
+    if message.get("type") != "websocket.receive":
+        return ("closed", message.get("code", 1006))
+    if "text" in message:
+        return ("text", message["text"])
+    return ("bytes", bytes(message["bytes"]))
+
+
+def websocket_accept(websocket):
+    return _async_call(websocket, lambda ws: ws.accept(), lambda _: None)
+
+
+def websocket_receive(websocket):
+    return _async_call(websocket, _receive_message, lambda message: message)
+
+
+def websocket_send_text(websocket, text):
+    return _async_call(websocket, lambda ws: ws.send_text(text), lambda _: None)
+
+
+def websocket_send_json(websocket, value):
+    return _async_call(
+        websocket, lambda ws: ws.send_json(_to_plain(value)), lambda _: None
+    )
+
+
+def websocket_close(websocket, code):
+    return _async_call(websocket, lambda ws: ws.close(code=int(code)), lambda _: None)
+
+
 def _read(request, convert):
     loop = promise_bindings._loop()
     out = loop.create_future()
@@ -300,6 +347,42 @@ def background_runs():
 
 def run_background():
     _BACKGROUND_RUNS[0] += 1
+    return None
+
+
+def simulate_websocket(app, path, script):
+    from starlette.testclient import TestClient
+
+    with TestClient(app) as client:
+        with client.websocket_connect(path) as websocket:
+            script(websocket)
+    return None
+
+
+def ws_session_send_text(session, text):
+    session.send_text(text)
+    return None
+
+
+def ws_session_receive_text(session):
+    return session.receive_text()
+
+
+def ws_session_receive_json(session):
+    return _to_plain(session.receive_json())
+
+
+def ws_session_receive_text_or_code(session):
+    from starlette.websockets import WebSocketDisconnect
+
+    try:
+        return session.receive_text()
+    except WebSocketDisconnect as exc:
+        return f"closed:{exc.code}"
+
+
+def ws_session_close(session):
+    session.close()
     return None
 
 
