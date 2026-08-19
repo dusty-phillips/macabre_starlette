@@ -1,0 +1,13 @@
+name = "macabre_starlette"
+version = "0.1.0"
+description = "Structured bindings to the Starlette Python web framework, for Gleam compiled to Python with macabre"
+
+licences = ["Apache-2.0"]
+repository = { type = "github", user = "dusty-phillips", repo = "macabre_starlette" }
+
+[dependencies]
+gleam_stdlib = { git = "git@github.com:dusty-phillips/macabre_stdlib.git", ref = "main" }
+macabre_asyncio = { git = "git@github.com:dusty-phillips/macabre_asyncio.git", ref = "main" }
+
+[dev-dependencies]
+gleeunit = { git = "git@github.com:dusty-phillips/macabre_gleeunit.git", ref = "main" }
