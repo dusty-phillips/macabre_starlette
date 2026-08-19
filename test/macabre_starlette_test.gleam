@@ -447,3 +447,41 @@ pub fn middleware_logging_test() {
   let assert Ok(#("x-request-path", "/log")) =
     list.find(headers, fn(pair) { pair.0 == "x-request-path" })
 }
+
+pub fn streaming_response_test() {
+  let pull = testing.stream_chunks([<<"Hello, ">>, <<"world!">>])
+  let app =
+    starlette.new()
+    |> starlette.add_route("/stream", ["GET"], starlette.handler(fn(_) {
+      starlette.streaming_response(pull, 200)
+    }))
+  let assert #(200, "Hello, world!", _) =
+    testing.simulate(app, "GET", "/stream", None)
+}
+
+pub fn file_response_test() {
+  testing.write_file("/tmp/macabre_starlette_test.txt", "file contents")
+  let app =
+    starlette.new()
+    |> starlette.add_route("/file", ["GET"], starlette.handler(fn(_) {
+      starlette.file_response("/tmp/macabre_starlette_test.txt", 200)
+    }))
+  let assert #(200, "file contents", headers) =
+    testing.simulate(app, "GET", "/file", None)
+  let assert Ok(#("content-type", content_type)) =
+    list.find(headers, fn(pair) { pair.0 == "content-type" })
+  let assert True = string.starts_with(content_type, "text/plain")
+}
+
+pub fn background_task_test() {
+  testing.reset_background_runs()
+  let task = fn() { testing.run_background() }
+  let app =
+    starlette.new()
+    |> starlette.add_route("/bg", ["GET"], starlette.handler(fn(_) {
+      starlette.response_text("ok", 200)
+      |> starlette.response_with_background(task)
+    }))
+  let assert #(200, "ok", _) = testing.simulate(app, "GET", "/bg", None)
+  let assert 1 = testing.background_runs()
+}

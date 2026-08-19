@@ -196,3 +196,25 @@ pub fn response_with_cookies(
   response: Response,
   cookies: List(#(String, String)),
 ) -> Response
+
+/// A streaming response whose content is produced by repeatedly calling
+/// `pull`. Each call returns a promise resolving to the next chunk, or `None`
+/// when the stream is finished.
+///
+@external(python, "macabre_starlette.starlette_bindings", "streaming_response")
+pub fn streaming_response(
+  pull: fn() -> Promise(Option(BitArray)),
+  status: Int,
+) -> Response
+
+/// A response that serves the contents of the file at `path`. The media type
+/// is guessed from the file extension.
+///
+@external(python, "macabre_starlette.starlette_bindings", "file_response")
+pub fn file_response(path: String, status: Int) -> Response
+
+/// Return the response with a task scheduled to run after the response has
+/// been sent.
+///
+@external(python, "macabre_starlette.starlette_bindings", "response_with_background")
+pub fn response_with_background(response: Response, task: fn() -> Nil) -> Response

@@ -65,6 +65,9 @@ the `python-multipart` package installed.
   `request_form` — read the body/form asynchronously, as `Promise`
 - `response_text`, `response_html`, `response_json`, `response_redirect`,
   `response_with_headers`, `response_with_cookies` — build responses
+- `streaming_response` — stream content with a pull function
+  (`fn() -> Promise(Option(BitArray))`), `file_response` — serve a file,
+  `response_with_background` — run a task after the response is sent
 - `macabre_starlette/testing`'s `simulate` — TestClient-based test helper,
   plus `simulate_with_options` for sending request headers and controlling
   redirect-following

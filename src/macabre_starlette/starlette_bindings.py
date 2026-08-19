@@ -239,6 +239,70 @@ def response_with_cookies(response, cookies):
     return response
 
 
+def streaming_response(pull, status):
+    async def content():
+        while True:
+            option = await promise_bindings._to_promise(pull())
+            if option is None:
+                break
+            yield bytes(option._0)
+
+    return starlette.responses.StreamingResponse(content(), status_code=status)
+
+
+def file_response(path, status):
+    from starlette.responses import FileResponse
+
+    return FileResponse(path, status_code=status)
+
+
+def response_with_background(response, task):
+    from starlette.background import BackgroundTask
+
+    response.background = BackgroundTask(task)
+    return response
+
+
+def stream_chunks(chunks):
+    items = _to_py_list(chunks)
+    index = [0]
+
+    def pull():
+        if index[0] < len(items):
+            from gleam.option import Some
+
+            chunk = items[index[0]]
+            index[0] += 1
+            return promise_bindings.resolve(Some(chunk))
+        return promise_bindings.resolve(None)
+
+    return pull
+
+
+def write_file(path, contents):
+    import pathlib
+
+    pathlib.Path(path).write_text(contents, encoding="utf-8")
+    return None
+
+
+_BACKGROUND_RUNS = [0]
+
+
+def reset_background_runs():
+    _BACKGROUND_RUNS[0] = 0
+    return None
+
+
+def background_runs():
+    return _BACKGROUND_RUNS[0]
+
+
+def run_background():
+    _BACKGROUND_RUNS[0] += 1
+    return None
+
+
 def simulate(app, method, path, body, headers, follow_redirects):
     from starlette.testclient import TestClient
 
