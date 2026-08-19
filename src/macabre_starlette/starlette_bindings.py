@@ -72,6 +72,28 @@ def add_exception_handler(app, status_code, handler):
     return app
 
 
+def add_middleware(app, middleware):
+    from starlette.middleware.base import BaseHTTPMiddleware
+
+    # `BaseHTTPMiddleware.dispatch` gives us a `call_next` continuation, which
+    # is exactly the `Handler` a Gleam middleware wraps. `call_next` is applied
+    # per-request, so the middleware's wrapped handler also gets the request.
+    class M(BaseHTTPMiddleware):
+        async def __call__(self, scope, receive, send):
+            if scope["type"] != "http":
+                await self.app(scope, receive, send)
+                return
+            await super().__call__(scope, receive, send)
+
+        async def dispatch(self, request, call_next):
+            next_handler = lambda req: promise_bindings._to_promise(call_next(req))
+            wrapped = middleware(next_handler)
+            return await promise_bindings._to_promise(wrapped(request))
+
+    app.add_middleware(M)
+    return app
+
+
 def add_static_files(app, path, directory):
     from starlette.staticfiles import StaticFiles
 

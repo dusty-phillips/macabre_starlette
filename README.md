@@ -54,6 +54,7 @@ the `python-multipart` package installed.
 ## API
 
 - `new`, `add_route`, `add_static_files`, `run` — app construction and hosting
+- `add_middleware` — wrap the app in a Wisp-style middleware (`Middleware = fn(Handler) -> Handler`); middleware added last runs first
 - `add_exception_handler` — custom responses for HTTP status codes (404, 405,
   ...)
 - `handler` — lift a synchronous handler into the async handler shape
@@ -75,6 +76,12 @@ A handler that raises or panics (or returns a promise that rejects) becomes a
 rejects other methods with 405). JSON decoding failures reject the body
 promise. Registering a handler with `add_exception_handler` replaces the
 response used for a status code, e.g. a JSON 404.
+
+Middleware is a pure Gleam function of type `Middleware = fn(Handler) -> Handler`
+that wraps a handler. It can inspect the request (via the `request_*`
+accessors), short-circuit by returning its own response without calling the
+inner handler, or post-process the inner response. Middleware added last is
+outermost (runs first), matching Starlette's ordering.
 
 ## Testing
 

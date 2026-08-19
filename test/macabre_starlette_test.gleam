@@ -337,3 +337,113 @@ pub fn disable_follow_redirects_test() {
   let assert #(200, "landed", _) =
     testing.simulate_with_options(app, "GET", "/old", None, [], True)
 }
+
+fn add_header_middleware(name: String, value: String) -> starlette.Middleware {
+  fn(next) {
+    fn(request) {
+      next(request)
+      |> promise.map(fn(response) {
+        starlette.response_with_headers(response, [#(name, value)])
+      })
+    }
+  }
+}
+
+fn admin_only(next: starlette.Handler) -> starlette.Handler {
+  fn(request) {
+    case
+      list.find(starlette.request_headers(request), fn(pair) {
+        pair.0 == "authorization"
+      })
+    {
+      Ok(#(_, "Bearer secret")) -> next(request)
+      _ -> promise.resolve(starlette.response_text("Forbidden", 403))
+    }
+  }
+}
+
+fn path_logging_middleware(next: starlette.Handler) -> starlette.Handler {
+  fn(request) {
+    promise.map(next(request), fn(response) {
+      starlette.response_with_headers(
+        response,
+        [#("x-request-path", starlette.request_path(request))],
+      )
+    })
+  }
+}
+
+pub fn middleware_adds_header_test() {
+  let app =
+    starlette.new()
+    |> starlette.add_route("/", ["GET"], starlette.handler(fn(_) {
+      starlette.response_text("ok", 200)
+    }))
+    |> starlette.add_middleware(add_header_middleware("x-powered-by", "gleam"))
+  let assert #(200, _, headers) = testing.simulate(app, "GET", "/", None)
+  let assert Ok(#("x-powered-by", "gleam")) =
+    list.find(headers, fn(pair) { pair.0 == "x-powered-by" })
+}
+
+pub fn middleware_short_circuit_test() {
+  let app =
+    starlette.new()
+    |> starlette.add_middleware(admin_only)
+    |> starlette.add_route("/admin", ["GET"], starlette.handler(fn(_) {
+      starlette.response_text("admin", 200)
+    }))
+  let assert #(403, "Forbidden", _) =
+    testing.simulate(app, "GET", "/admin", None)
+  let assert #(200, "admin", _) =
+    testing.simulate_with_options(
+      app,
+      "GET",
+      "/admin",
+      None,
+      [#("authorization", "Bearer secret")],
+      True,
+    )
+}
+
+pub fn middleware_ordering_test() {
+  let short_circuit =
+    fn(_next: starlette.Handler) -> starlette.Handler {
+      fn(_request) {
+        promise.resolve(starlette.response_text("short", 200))
+      }
+    }
+  let add_header =
+    fn(next: starlette.Handler) -> starlette.Handler {
+      fn(request) {
+        next(request)
+        |> promise.map(fn(response) {
+          starlette.response_with_headers(response, [#("x-via", "outermost")])
+        })
+      }
+    }
+  let app =
+    starlette.new()
+    |> starlette.add_middleware(short_circuit)
+    |> starlette.add_middleware(add_header)
+    |> starlette.add_route("/", ["GET"], starlette.handler(fn(_) {
+      starlette.response_text("route", 200)
+    }))
+  // Middleware added last is outermost. The header middleware runs first and
+  // calls next, which hits the short-circuit middleware: the route never runs,
+  // and the short-circuit response gets the header from the outer middleware.
+  let assert #(200, "short", headers) = testing.simulate(app, "GET", "/", None)
+  let assert Ok(#("x-via", "outermost")) =
+    list.find(headers, fn(pair) { pair.0 == "x-via" })
+}
+
+pub fn middleware_logging_test() {
+  let app =
+    starlette.new()
+    |> starlette.add_middleware(path_logging_middleware)
+    |> starlette.add_route("/log", ["GET"], starlette.handler(fn(_) {
+      starlette.response_text("ok", 200)
+    }))
+  let assert #(200, _, headers) = testing.simulate(app, "GET", "/log", None)
+  let assert Ok(#("x-request-path", "/log")) =
+    list.find(headers, fn(pair) { pair.0 == "x-request-path" })
+}

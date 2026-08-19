@@ -27,6 +27,13 @@ pub opaque type Response
 pub type Handler =
   fn(Request) -> Promise(Response)
 
+/// A middleware is a function that wraps a handler. It may inspect the
+/// request, short-circuit by returning its own response without calling the
+/// inner handler, or post-process the response the inner handler returns.
+///
+pub type Middleware =
+  fn(Handler) -> Handler
+
 /// Lift a synchronous handler into the async handler shape.
 /// A panic or raise inside the handler becomes a 500 response.
 ///
@@ -38,6 +45,13 @@ pub fn handler(f: fn(Request) -> Response) -> Handler {
 ///
 @external(python, "macabre_starlette.starlette_bindings", "new")
 pub fn new() -> App
+
+/// Wrap the app in a middleware. Middleware runs before the app's routes for
+/// every HTTP request. Middleware added last is outermost (runs first).
+/// Adding middleware affects routes added before and after it.
+///
+@external(python, "macabre_starlette.starlette_bindings", "add_middleware")
+pub fn add_middleware(app: App, middleware: Middleware) -> App
 
 /// Add a route to the app. `methods` is the list of uppercase HTTP methods the
 /// route accepts (e.g. `["GET"]` or `["GET", "POST"]`). The route handler
