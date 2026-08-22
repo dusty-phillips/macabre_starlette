@@ -129,10 +129,10 @@ def request_path_params(request):
 
 def request_client(request):
     client = request.client
-    if client is None:
-        return None
-    from gleam.option import Some
+    from gleam.option import Some, None_
 
+    if client is None:
+        return None_()
     return Some((client.host, client.port))
 
 
@@ -290,7 +290,9 @@ def streaming_response(pull, status):
     async def content():
         while True:
             option = await promise_bindings._to_promise(pull())
-            if option is None:
+            from gleam.option import Some
+
+            if not isinstance(option, Some):
                 break
             yield bytes(option._0)
 
@@ -388,9 +390,10 @@ def ws_session_close(session):
 
 def simulate(app, method, path, body, headers, follow_redirects):
     from starlette.testclient import TestClient
+    from gleam.option import Some
 
     kwargs = {}
-    if body is not None:
+    if isinstance(body, Some):
         kwargs["content"] = body._0
     if headers:
         kwargs["headers"] = _to_py_list(headers)
