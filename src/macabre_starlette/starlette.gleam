@@ -110,6 +110,13 @@ pub fn run(app: App, port: Int) -> Nil
 @external(python, "macabre_starlette.starlette_bindings", "request_method")
 pub fn request_method(request: Request) -> String
 
+/// Set the HTTP method of the request. Used by `method_override` and
+/// `handle_head` middleware to mutate the method in-place (Starlette stores
+/// it in `scope["method"]`).
+///
+@external(python, "macabre_starlette.starlette_bindings", "request_set_method")
+pub fn request_set_method(request: Request, method: String) -> Request
+
 /// The URL path of the request.
 ///
 @external(python, "macabre_starlette.starlette_bindings", "request_path")

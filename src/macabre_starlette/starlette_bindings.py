@@ -111,6 +111,11 @@ def request_method(request):
     return request.method
 
 
+def request_set_method(request, method):
+    request.scope["method"] = method
+    return request
+
+
 def request_path(request):
     return request.url.path
 
